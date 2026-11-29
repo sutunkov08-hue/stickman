@@ -64,13 +64,13 @@
 </head>
 <body>
 
-<div id="stage" class="palm">
+<div id="stage" class="arrow">
   <div id="bubble"></div>
 </div>
 
 <div id="menu">
   <h1>Stickman AI</h1>
-  <div class="sub">живой стикмен на физике</div>
+  <div class="sub">живой стикмен на физике · <b id="ver" style="color:#9db1ff">v3</b></div>
 
   <h2>Курсор</h2>
   <button class="cursor-btn active" data-cursor="arrow">
@@ -361,6 +361,14 @@
     else if (ai.state === 'walk') k = 0.11;
     else if (ai.state === 'cling') k = 0.03;
     else if (ai.state === 'getup') k = 0.04 + 0.11 * clamp(ai.getupT / 1200, 0, 1);
+    // страховка: даже в состоянии «упал» через 1.2с сила подъёма включается сама
+    if (k <= 0 && ai.state === 'fall' && ai.fallT > 1200) {
+      k = 0.05 + 0.09 * clamp((ai.fallT - 1200) / 1200, 0, 1);
+      for (const p of POINTS) {
+        p.px += (p.x - p.px) * 0.25;
+        p.py += (p.y - p.py) * 0.15;
+      }
+    }
     if (k <= 0) return;
     const f = FLOOR();
     const t = dt / 16;
@@ -401,6 +409,7 @@
     const c = { x: (head.x + hipC.x) / 2, y: (head.y + hipC.y) / 2 };
     const mouseSpeed = Math.hypot(mouse.vx, mouse.vy);
     const floor = FLOOR();
+    stateText.textContent = STATE_NAMES[ai.state] + ` · голова ${head.y | 0}px · v3`;
 
     // --- падение / подъём ---
     if (ai.state === 'fall' || ai.state === 'hang') {
