@@ -357,13 +357,21 @@
   function muscles(dt) {
     if (!ai.alive) return;
     let k = 0;
-    if (ai.state === 'stand') k = 0.09;
-    else if (ai.state === 'walk') k = 0.08;
-    else if (ai.state === 'cling') k = 0.02;
-    else if (ai.state === 'getup') k = 0.02 + 0.08 * clamp(ai.getupT / 900, 0, 1);
+    if (ai.state === 'stand') k = 0.13;
+    else if (ai.state === 'walk') k = 0.11;
+    else if (ai.state === 'cling') k = 0.03;
+    else if (ai.state === 'getup') k = 0.04 + 0.11 * clamp(ai.getupT / 1200, 0, 1);
     if (k <= 0) return;
     const f = FLOOR();
     const t = dt / 16;
+
+    // во время подъёма гасим скорость, чтобы встать, а не отскочить
+    if (ai.state === 'getup') {
+      for (const p of POINTS) {
+        p.px += (p.x - p.px) * 0.25 * t;
+        p.py += (p.y - p.py) * 0.15 * t;
+      }
+    }
 
     // Корпус тянется к позе стоя (кроме рук в cling — они на курсоре)
     for (const p of POINTS) {
@@ -398,14 +406,17 @@
     if (ai.state === 'fall' || ai.state === 'hang') {
       ai.fallT += dt;
       if (ai.clingHand) releaseCling(false);
-      const calm = Math.hypot(head.x - head.px, head.y - head.py) < 0.5;
-      if (ai.state === 'fall' && calm && ai.fallT > 500) {
-        setState('getup'); ai.getupT = 0;
-        if (Math.random() < 0.6) sayRandom('getup');
+      if (ai.state === 'fall') {
+        const speed = Math.hypot(head.x - head.px, head.y - head.py);
+        const calm = ai.fallT > 700 && speed < 0.9;
+        if (calm || ai.fallT > 2200) {
+          setState('getup'); ai.getupT = 0;
+          if (Math.random() < 0.6) sayRandom('getup');
+        }
       }
     } else if (ai.state === 'getup') {
       ai.getupT += dt;
-      if (ai.getupT > 900) { setState('stand'); ai.target = null; }
+      if (ai.getupT > 1200) { setState('stand'); ai.target = null; }
     } else if (head.y > floor - 42) {
       setState('fall'); ai.fallT = 0;
     }
@@ -492,7 +503,7 @@
   // ---------- Физика ----------
   let impactCooldown = 0;
   function physics(dt) {
-    const g = 0.5 * dt / 16;
+    const g = 0.42 * dt / 16;
     const grab = ai.grabbing;
 
     // курсор-крючок и ладонь
