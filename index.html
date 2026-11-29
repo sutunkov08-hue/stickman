@@ -23,7 +23,7 @@
     display: flex; align-items: center; gap: 10px; width: 100%;
     background: #1c1f2e; border: 1px solid #2a2d3f; border-radius: 8px;
     color: #cdd2e4; padding: 10px 12px; margin-bottom: 8px; cursor: pointer;
-    font-size: 13px; transition: all .15s;
+    font-size: 13px; transition: all .15s; text-align: left;
   }
   .cursor-btn:hover { background: #242840; }
   .cursor-btn.active { border-color: #5b7cff; background: #24305c; color: #fff; }
@@ -31,7 +31,9 @@
   .cursor-btn small { display: block; color: #6d748f; font-size: 10px; margin-top: 2px; }
   .cursor-btn.active small { color: #9db1ff; }
 
-  #healthWrap { margin-top: 18px; }
+  #stateText { font-size: 11px; color: #9db1ff; margin-top: 4px; }
+
+  #healthWrap { margin-top: 14px; }
   #healthBar { width: 100%; height: 10px; background: #1c1f2e; border-radius: 6px; overflow: hidden; border: 1px solid #2a2d3f; }
   #healthFill { height: 100%; width: 100%; background: linear-gradient(90deg, #3ddc6b, #a5e05a); transition: width .2s, background .3s; }
   #healthText { font-size: 11px; color: #6d748f; margin-top: 5px; }
@@ -42,12 +44,11 @@
   #reviveBtn:hover { background: #7491ff; }
 
   #log {
-    margin-top: 16px; height: 120px; overflow-y: auto; font-size: 11px; line-height: 1.6;
+    margin-top: 14px; height: 110px; overflow-y: auto; font-size: 11px; line-height: 1.6;
     color: #8a91ad; border-top: 1px solid #2a2d3f; padding-top: 8px;
   }
   #log b { color: #9db1ff; }
 
-  /* ===== Курсоры ===== */
   .stage.fist, .stage.palm { cursor: none; }
 
   #bubble {
@@ -74,7 +75,7 @@
   <h2>Курсор</h2>
   <button class="cursor-btn active" data-cursor="arrow">
     <svg class="icon" viewBox="0 0 24 24" fill="#cdd2e4"><path d="M4 2l16 8-7 2-2 7z"/></svg>
-    <span>Стрелка<small>обычный режим, просто наблюдать</small></span>
+    <span>Стрелка<small>он смотрит, ходит и цепляется за курсор</small></span>
   </button>
   <button class="cursor-btn" data-cursor="palm">
     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#cdd2e4" stroke-width="1.8" stroke-linecap="round"><path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11m0-5.5a1.5 1.5 0 0 1 3 0V11m0-4a1.5 1.5 0 0 1 3 0v6.5M8 12l-1.8-2.2a1.4 1.4 0 0 0-2.2 1.7l3.5 5.5A6 6 0 0 0 12.6 20h1.4a5 5 0 0 0 5-5v-2"/></svg>
@@ -86,8 +87,9 @@
   </button>
 
   <div id="healthWrap">
-    <h2>Здоровье</h2>
-    <div id="healthBar"><div id="healthFill"></div></div>
+    <h2>Состояние</h2>
+    <div id="stateText">стоит</div>
+    <div id="healthBar" style="margin-top:6px"><div id="healthFill"></div></div>
     <div id="healthText">100 / 100</div>
     <button id="reviveBtn">Оживить</button>
   </div>
@@ -101,82 +103,85 @@
   const bubble = document.getElementById('bubble');
   const healthFill = document.getElementById('healthFill');
   const healthText = document.getElementById('healthText');
+  const stateText = document.getElementById('stateText');
   const reviveBtn = document.getElementById('reviveBtn');
   const log = document.getElementById('log');
-  const menu = document.getElementById('menu');
 
   let W = stage.clientWidth, H = stage.clientHeight;
   const FLOOR = () => H - 30, CEIL = 10, WALL_L = 232, WALL_R = () => W - 20;
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
   // ---------- Физика (Verlet) ----------
   const POINTS = [], STICKS = [];
-  function P(x, y, pinned = false, r = 4, mass = 1) {
-    const p = { x, y, px: x, py: y, pinned, r, mass, hurt: 0 };
+  function P(x, y, r = 4, mass = 1) {
+    const p = { x, y, px: x, py: y, r, mass, hurt: 0, offx: 0, offy: 0 };
     POINTS.push(p); return p;
   }
   function S(a, b, len) {
-    const s = { a, b, len: len ?? Math.hypot(a.x - b.x, a.y - b.y), stress: 0 };
+    const s = { a, b, len: len ?? Math.hypot(a.x - b.x, a.y - b.y) };
     STICKS.push(s); return s;
   }
 
-  // Скелет стикмена
-  let head, hipC, lElbow, rElbow, lHand, rHand, lKnee, rKnee, lFoot, rFoot;
-  function buildStickman(cx, cy) {
-    head = P(cx, cy, false, 14, 1.4);
-    const neck = P(cx, cy + 22, false, 4, 1);
-    const chest = P(cx, cy + 38, false, 4, 1.2);
-    hipC = P(cx, cy + 58, false, 4, 1.4);
-    const lShoulder = P(cx, cy + 26, false, 3, 0.8);
-    const rShoulder = P(cx, cy + 26, false, 3, 0.8);
-    lElbow = P(cx - 16, cy + 40, false, 3, 0.7);
-    rElbow = P(cx + 16, cy + 40, false, 3, 0.7);
-    lHand = P(cx - 20, cy + 56, false, 5, 0.6);
-    rHand = P(cx + 20, cy + 56, false, 5, 0.6);
-    const lHip = P(cx, cy + 58, false, 3, 1);
-    const rHip = P(cx, cy + 58, false, 3, 1);
-    lKnee = P(cx - 8, cy + 82, false, 3, 0.9);
-    rKnee = P(cx + 8, cy + 82, false, 3, 0.9);
-    lFoot = P(cx - 10, cy + 108, false, 5, 0.8);
-    rFoot = P(cx + 10, cy + 108, false, 5, 0.8);
+  // Скелет (строим в позе стоя)
+  let head, neck, chest, hipC, lShoulder, rShoulder, lElbow, rElbow, lHand, rHand,
+      lKnee, rKnee, lFoot, rFoot;
+  function buildStickman(cx) {
+    const f = FLOOR();
+    head = P(cx, f - 118, 14, 1.3);
+    neck = P(cx, f - 96, 4, 1);
+    chest = P(cx, f - 80, 4, 1.1);
+    hipC = P(cx, f - 62, 4, 1.3);
+    lShoulder = P(cx, f - 92, 3, 0.7);
+    rShoulder = P(cx, f - 92, 3, 0.7);
+    lElbow = P(cx - 13, f - 76, 3, 0.6);
+    rElbow = P(cx + 13, f - 76, 3, 0.6);
+    lHand = P(cx - 15, f - 60, 5, 0.5);
+    rHand = P(cx + 15, f - 60, 5, 0.5);
+    lKnee = P(cx - 7, f - 32, 3, 0.8);
+    rKnee = P(cx + 7, f - 32, 3, 0.8);
+    lFoot = P(cx - 9, f - 5, 5, 0.7);
+    rFoot = P(cx + 9, f - 5, 5, 0.7);
 
     S(head, neck); S(neck, chest); S(chest, hipC);
     S(neck, lShoulder, 8); S(neck, rShoulder, 8);
-    S(lShoulder, lElbow, 22); S(lElbow, lHand, 22);
-    S(rShoulder, rElbow, 22); S(rElbow, rHand, 22);
+    S(lShoulder, lElbow, 20); S(lElbow, lHand, 20);
+    S(rShoulder, rElbow, 20); S(rElbow, rHand, 20);
     S(lShoulder, chest, 14); S(rShoulder, chest, 14);
-    S(hipC, lHip, 2); S(hipC, rHip, 2);
-    S(lHip, lKnee, 26); S(lKnee, lFoot, 26);
-    S(rHip, rKnee, 26); S(rKnee, rFoot, 26);
-    S(head, chest, 24); // шея не выкручивается
+    S(hipC, lKnee, 30); S(lKnee, lFoot, 28);
+    S(hipC, rKnee, 30); S(rKnee, rFoot, 28);
+    S(head, chest, 24);
+
+    for (const p of POINTS) { p.offx = p.x - cx; p.offy = p.y - f; }
   }
-  buildStickman(W / 2 + 100, H / 2);
+  buildStickman(W / 2 + 100);
 
   // ---------- Состояние ----------
+  const STATE_NAMES = { stand: 'стоит', walk: 'идёт', fall: 'упал', getup: 'встаёт', hang: 'схвачен', cling: 'держится за курсор', ko: 'нокаут' };
   const ai = {
     health: 100, alive: true, cursor: 'arrow',
-    grabbing: null,          // захваченная точка
-    punchAnim: 0, punchTarget: null,
-    mood: 'curious',         // curious | scared | angry | happy | ko
-    moodTimer: 0, sayTimer: 0,
-    vx: 0, target: null, wanderT: 0,
-    blink: 0, rage: 0
+    grabbing: null, punchTarget: null, punchAnim: 0,
+    mood: 'curious', moodTimer: 0, sayTimer: 0,
+    state: 'stand', target: null, wanderT: 2000,
+    walkDir: 0, phase: 0,
+    clingHand: null, clingT: 0, clingCooldown: 0,
+    fallT: 0, getupT: 0, rage: 0, blink: 0,
+    mouseIdleT: 0
   };
 
   const sayLines = {
-    curious: ['Привет! Ты кто?', 'Что это за место?', 'Ткни меня ладонью :)', 'Я умею ходить... почти', 'Интересно, что там за стеной?'],
-    scared: ['АЙ! Больно!', 'Хватит меня бить!', 'Я всё расскажу!!', 'Отпусти меня!', 'Мама!!'],
-    angry: ['Всё, я злюсь!', 'Теперь моя очередь!', 'Грррр!', 'Ты этого не забудешь!'],
+    curious: ['Привет! Ты кто?', 'Куда ты ведёшь курсор?', 'Я умею ходить! Смотри :)', 'Дай мне руку, я цепляюсь!', 'Тут высоко...', 'Пока-пока, иду гулять'],
+    scared: ['АЙ! Больно!', 'Хватит меня бить!', 'Я всё расскажу!!', 'Отпусти меня!', 'Мама!!', 'Ой-ой-ой'],
+    angry: ['Всё, я злюсь!', 'Теперь моя очередь!', 'Грррр!'],
     happy: ['Ура!', 'Ты хороший :)', 'Ещё давай!', 'Мне нравится!'],
+    cling: ['Держусь!', 'Не отпускай!', 'Вжух!', 'Я как Человек-паук!', 'Везём меня!'],
+    clingRelease: ['Ой-ой!', 'Падаю!!', 'Отпустил!', 'Аааа!'],
+    getup: ['Уф, встал', 'Я в порядке!', 'Так-так, на ноги', 'Живучий я'],
     ko: ['zZzZ...', '...']
   };
 
   function say(text, dur = 2500) {
-    const p = head;
     bubble.textContent = text;
     bubble.style.display = 'block';
-    const bx = clamp(p.x - bubble.offsetWidth / 2, WALL_L, WALL_R() - bubble.offsetWidth);
-    bubble.style.left = bx + 'px';
-    bubble.style.top = Math.max(10, p.y - 60) + 'px';
     ai.sayTimer = dur;
   }
   function sayRandom(type) { const arr = sayLines[type]; say(arr[Math.random() * arr.length | 0]); }
@@ -189,8 +194,6 @@
   }
   addLog('<b>Система:</b> стикмен загружен');
 
-  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
-
   function updateHealthUI() {
     healthFill.style.width = ai.health + '%';
     healthText.textContent = Math.max(0, ai.health | 0) + ' / 100';
@@ -199,22 +202,28 @@
       : 'linear-gradient(90deg,#e04a4a,#e07a4a)';
     reviveBtn.style.display = ai.alive ? 'none' : 'block';
   }
+  function setState(s) {
+    if (ai.state === s) return;
+    ai.state = s;
+    stateText.textContent = STATE_NAMES[s];
+  }
 
   // ---------- Урон ----------
-  const headPoint = () => head;
   function damage(amount, reason) {
     if (!ai.alive) return;
     ai.health -= amount;
-    ai.mood = amount > 12 ? 'scared' : 'scared';
-    ai.moodTimer = 3000;
+    ai.mood = 'scared'; ai.moodTimer = 3000;
     ai.rage = Math.min(100, ai.rage + amount * 2);
     POINTS.forEach(p => p.hurt = Math.min(1, p.hurt + 0.4));
     addLog(`<b>Урон:</b> -${amount | 0} (${reason})`);
     if (Math.random() < 0.7) sayRandom('scared');
+    if (amount >= 10) releaseCling(false);
+    if (amount >= 10) { setState('fall'); ai.fallT = 0; }
     if (ai.health <= 0) {
-      ai.health = 0; ai.alive = false; ai.mood = 'ko';
-      addLog('<b>Стикмен без сознания!</b>');
+      ai.health = 0; ai.alive = false; releaseCling(false);
+      setState('ko');
       say('zZzZ...', 999999);
+      addLog('<b>Стикмен без сознания!</b>');
     }
     updateHealthUI();
   }
@@ -241,19 +250,18 @@
       g.quadraticCurveTo(18, 38, 10, 30); g.closePath();
     }
     g.fill(); g.stroke();
-    c.dataset.kind = kind;
     stage.appendChild(c);
     cursorEls[kind] = c;
   });
 
   // ---------- Мышь ----------
-  const mouse = { x: W / 2, y: H / 2, down: false, downX: 0, downY: 0, vx: 0, vy: 0, px: 0, py: 0 };
+  const mouse = { x: W / 2, y: H / 2, vx: 0, vy: 0, px: 0, py: 0, down: false };
   stage.addEventListener('mousemove', e => {
     const r = stage.getBoundingClientRect();
-    mouse.vx = e.clientX - r.left - mouse.px;
-    mouse.vy = e.clientY - r.top - mouse.py;
-    mouse.px = e.clientX - r.left; mouse.py = e.clientY - r.top;
-    mouse.x = mouse.px; mouse.y = mouse.py;
+    const nx = e.clientX - r.left, ny = e.clientY - r.top;
+    mouse.vx = nx - mouse.px; mouse.vy = ny - mouse.py;
+    mouse.px = nx; mouse.py = ny;
+    mouse.x = nx; mouse.y = ny;
     for (const k in cursorEls) {
       const c = cursorEls[k];
       c.style.display = (ai.cursor === k) ? 'block' : 'none';
@@ -277,7 +285,9 @@
     if (ai.cursor === 'palm') {
       const p = nearestPoint(mouse.x, mouse.y);
       if (p && ai.alive) {
+        releaseCling(false);
         ai.grabbing = p;
+        setState('hang');
         ai.mood = 'scared'; ai.moodTimer = 2000;
         if (Math.random() < 0.5) sayRandom('scared');
         addLog('<b>Схватил:</b> стикмен в воздухе');
@@ -285,10 +295,7 @@
     }
     if (ai.cursor === 'fist') {
       const p = nearestPoint(mouse.x, mouse.y, 70);
-      if (p) {
-        ai.punchTarget = p;
-        ai.punchAnim = 1;
-      }
+      if (p) { ai.punchTarget = p; ai.punchAnim = 1; }
     }
   }
 
@@ -298,9 +305,30 @@
       const g = ai.grabbing;
       const sp = Math.hypot(g.x - g.px, g.y - g.py);
       ai.grabbing = null;
+      setState('fall'); ai.fallT = 0;
       addLog('<b>Бросок:</b> скорость ' + (sp * 60 | 0) + ' px/с');
     }
-    if (ai.punchTarget) { ai.punchTarget = null; }
+    ai.punchTarget = null;
+    ai.punchAnim = 0;
+  }
+
+  // ---------- Цепляние за курсор ----------
+  function releaseCling(sayLine = true) {
+    if (!ai.clingHand) return;
+    ai.clingHand = null;
+    ai.clingCooldown = 3000;
+    setState('fall'); ai.fallT = 0;
+    if (sayLine && Math.random() < 0.8) sayRandom('clingRelease');
+    addLog('<b>Отцепился</b> от курсора');
+  }
+  function startCling(hand) {
+    ai.clingHand = hand;
+    ai.clingT = 0;
+    ai.grabbing = null;
+    setState('cling');
+    ai.mood = 'happy'; ai.moodTimer = 2500;
+    sayRandom('cling');
+    addLog('<b>Зацепился</b> за курсор');
   }
 
   // ---------- Выбор курсора ----------
@@ -310,19 +338,49 @@
       btn.classList.add('active');
       ai.cursor = btn.dataset.cursor;
       stage.className = ai.cursor;
+      stage.style.cursor = ai.cursor === 'arrow' ? 'default' : 'none';
       for (const k in cursorEls) cursorEls[k].style.display = 'none';
-      if (ai.cursor === 'arrow') stage.style.cursor = 'default';
-      else stage.style.cursor = 'none';
+      if (ai.cursor !== 'arrow') releaseCling(false);
+      if (ai.grabbing) { ai.grabbing = null; setState('fall'); }
     });
   });
 
   reviveBtn.addEventListener('click', () => {
     ai.health = 100; ai.alive = true; ai.mood = 'happy'; ai.moodTimer = 3000;
-    ai.rage = 0;
+    ai.rage = 0; setState('fall'); ai.fallT = 0;
     sayRandom('happy');
     addLog('<b>Система:</b> стикмен оживлён');
     updateHealthUI();
   });
+
+  // ---------- Мышцы (балансировка / стояние) ----------
+  function muscles(dt) {
+    if (!ai.alive) return;
+    let k = 0;
+    if (ai.state === 'stand') k = 0.09;
+    else if (ai.state === 'walk') k = 0.08;
+    else if (ai.state === 'cling') k = 0.02;
+    else if (ai.state === 'getup') k = 0.02 + 0.08 * clamp(ai.getupT / 900, 0, 1);
+    if (k <= 0) return;
+    const f = FLOOR();
+    const t = dt / 16;
+
+    // Корпус тянется к позе стоя (кроме рук в cling — они на курсоре)
+    for (const p of POINTS) {
+      if (p === ai.clingHand || p === ai.grabbing) continue;
+      const tx = hipC.x + p.offx;
+      const ty = f + p.offy;
+      const kk = p === head ? k * 0.9 : (p === lFoot || p === rFoot) ? k * 0.5 : k;
+      p.x += (tx - p.x) * kk * t;
+      p.y += (ty - p.y) * kk * t;
+    }
+
+    // Лёгкое покачивание, чтобы выглядел живым
+    if (ai.state === 'stand') {
+      const sway = Math.sin(performance.now() / 700) * 0.15;
+      head.px += sway * t * 0.2;
+    }
+  }
 
   // ---------- ИИ ----------
   function updateAI(dt) {
@@ -330,63 +388,128 @@
     ai.moodTimer -= dt;
     if (ai.moodTimer <= 0) ai.mood = ai.rage > 60 ? 'angry' : 'curious';
     ai.rage = Math.max(0, ai.rage - dt * 0.005);
+    ai.clingCooldown = Math.max(0, ai.clingCooldown - dt);
 
     const c = { x: (head.x + hipC.x) / 2, y: (head.y + hipC.y) / 2 };
-    const dist = Math.hypot(mouse.x - c.x, mouse.y - c.y);
+    const mouseSpeed = Math.hypot(mouse.vx, mouse.vy);
+    const floor = FLOOR();
 
-    // Реакция на курсор
-    if (ai.cursor === 'arrow' && dist < 120 && ai.mood !== 'scared') {
-      ai.wanderT -= dt;
-      if (ai.wanderT <= 0) {
-        // отойти/подойти к курсору случайно
-        ai.target = Math.random() < 0.5
-          ? { x: clamp(mouse.x + (Math.random() * 200 - 100), WALL_L + 40, WALL_R() - 40), y: c.y }
-          : { x: clamp(c.x + (Math.random() * 300 - 150), WALL_L + 40, WALL_R() - 40), y: c.y };
-        ai.wanderT = 1500 + Math.random() * 2000;
+    // --- падение / подъём ---
+    if (ai.state === 'fall' || ai.state === 'hang') {
+      ai.fallT += dt;
+      if (ai.clingHand) releaseCling(false);
+      const calm = Math.hypot(head.x - head.px, head.y - head.py) < 0.5;
+      if (ai.state === 'fall' && calm && ai.fallT > 500) {
+        setState('getup'); ai.getupT = 0;
+        if (Math.random() < 0.6) sayRandom('getup');
       }
-    }
-    if (ai.cursor === 'fist' && dist < 150 && ai.mood !== 'scared') {
-      ai.mood = 'scared'; ai.moodTimer = 1500;
-    }
-
-    // Ходьба к цели
-    if (ai.target) {
-      const dx = ai.target.x - c.x;
-      if (Math.abs(dx) > 14) {
-        const dir = Math.sign(dx);
-        const f = 0.0022;
-        lFoot.px -= dir * f * dt; rFoot.px -= dir * f * dt;
-        // «шаги»: попеременно двигаем ноги
-        const t = performance.now() / 160;
-        const step = Math.sin(t) * 0.6;
-        lFoot.py -= Math.max(0, step) * dt * 0.02;
-        rFoot.py -= Math.max(0, -step) * dt * 0.02;
-        head.px -= dir * 0.0004 * dt;
-      } else ai.target = null;
+    } else if (ai.state === 'getup') {
+      ai.getupT += dt;
+      if (ai.getupT > 900) { setState('stand'); ai.target = null; }
+    } else if (head.y > floor - 42) {
+      setState('fall'); ai.fallT = 0;
     }
 
-    // Периодические реплики
+    // --- цепляние за курсор (стрелка) ---
+    if (ai.state === 'cling') {
+      ai.clingT += dt;
+      const far = Math.hypot(mouse.x - head.x, mouse.y - head.y) > 320;
+      if (mouseSpeed > 30 || ai.clingT > 7000 || far) releaseCling(true);
+    } else if (ai.cursor === 'arrow' && !ai.clingHand && ai.clingCooldown <= 0 &&
+               (ai.state === 'stand' || ai.state === 'walk')) {
+      const dL = Math.hypot(mouse.x - lHand.x, mouse.y - lHand.y);
+      const dR = Math.hypot(mouse.x - rHand.x, mouse.y - rHand.y);
+      if ((dL < 40 || dR < 40) && Math.random() < dt * 0.006) startCling(dL < 40 ? lHand : rHand);
+    }
+
+    // --- куда смотреть / куда идти ---
+    if (ai.cursor === 'arrow' && (ai.state === 'stand' || ai.state === 'walk')) {
+      if (mouseSpeed < 2.5) ai.mouseIdleT += dt; else ai.mouseIdleT = 0;
+
+      // любопытство: подойти к неподвижному курсору
+      if (ai.mouseIdleT > 1200 && Math.abs(mouse.x - c.x) > 110 && mouse.y > H * 0.35) {
+        ai.target = { x: clamp(mouse.x + (mouse.x > c.x ? -60 : 60), WALL_L + 40, WALL_R() - 40) };
+        ai.mouseIdleT = 600;
+      }
+
+      // скука: случайная прогулка
+      ai.wanderT -= dt;
+      if (ai.wanderT <= 0 && !ai.target) {
+        ai.target = { x: clamp(c.x + (Math.random() * 400 - 200), WALL_L + 40, WALL_R() - 40) };
+        ai.wanderT = 3000 + Math.random() * 4000;
+      }
+
+      if (ai.state === 'stand' && ai.target && Math.abs(ai.target.x - c.x) > 24) {
+        ai.walkDir = Math.sign(ai.target.x - c.x);
+        setState('walk');
+        if (Math.random() < 0.3) sayRandom('curious');
+      }
+      if (ai.state === 'walk' && (!ai.target || Math.abs(ai.target.x - c.x) < 18)) {
+        ai.target = null; setState('stand');
+      }
+    } else if (ai.state === 'walk') {
+      ai.target = null; setState('stand');
+    }
+
+    // --- реплики / моргание ---
     ai.sayTimer -= dt;
     if (bubble.style.display === 'block' && ai.sayTimer <= 0) bubble.style.display = 'none';
-    if (ai.mood !== 'ko' && Math.random() < dt * 0.00008) sayRandom(ai.mood);
-
-    // Моргание
+    if (ai.state !== 'ko' && Math.random() < dt * 0.00006) sayRandom(ai.mood);
     ai.blink -= dt;
     if (ai.blink < -100) ai.blink = 120 + Math.random() * 3000;
   }
 
+  // ---------- Походка ----------
+  function walking(dt) {
+    if (ai.state !== 'walk') return;
+    const f = FLOOR();
+    const t = dt / 16;
+    ai.phase += dt * 0.014;
+    const dir = ai.walkDir;
+
+    // движущая сила на корпус
+    hipC.px -= dir * 0.055 * t;
+    head.px -= dir * 0.03 * t;
+    chest.px -= dir * 0.045 * t;
+
+    const stepPhase = ai.phase % 2;
+    const swing = stepPhase < 1 ? lFoot : rFoot;
+    const stance = stepPhase < 1 ? rFoot : lFoot;
+    const swingKnee = stepPhase < 1 ? lKnee : rKnee;
+
+    // маховая нога: шаг вперёд по дуге
+    const arc = Math.sin(stepPhase * Math.PI);
+    swing.x += (hipC.x + dir * 26 - swing.x) * 0.25 * t;
+    swing.y += ((f - 6 - arc * 20) - swing.y) * 0.35 * t;
+    swingKnee.x += (hipC.x + dir * 12 - swingKnee.x) * 0.2 * t;
+    swingKnee.y += (f - 38 - arc * 8 - swingKnee.y) * 0.25 * t;
+
+    // опорная нога: стоит на земле
+    stance.x += (hipC.x - dir * 16 - stance.x) * 0.12 * t;
+    stance.y += (f - 5 - stance.y) * 0.3 * t;
+  }
+
   // ---------- Физика ----------
+  let impactCooldown = 0;
   function physics(dt) {
     const g = 0.5 * dt / 16;
     const grab = ai.grabbing;
+
+    // курсор-крючок и ладонь
     if (grab) {
-      const k = 0.35;
-      grab.x += (mouse.x - grab.x) * k;
-      grab.y += (mouse.y - grab.y) * k;
+      grab.x += (mouse.x - grab.x) * 0.35 * dt / 16;
+      grab.y += (mouse.y - grab.y) * 0.35 * dt / 16;
+    }
+    if (ai.clingHand) {
+      const h = ai.clingHand;
+      h.x += (mouse.x - h.x) * 0.5 * dt / 16;
+      h.y += (mouse.y - h.y) * 0.5 * dt / 16;
     }
 
+    muscles(dt);
+
     for (const p of POINTS) {
-      if (p === grab) continue;
+      if (p === grab || p === ai.clingHand) continue;
       const vx = (p.x - p.px) * 0.995, vy = (p.y - p.py) * 0.995;
       p.px = p.x; p.py = p.y;
       p.x += vx; p.y += vy + g * p.mass;
@@ -399,38 +522,33 @@
         const d = Math.hypot(dx, dy) || 0.001;
         const diff = (d - s.len) / d;
         const wa = s.b.mass, wb = s.a.mass, total = wa + wb;
-        if (!s.a.pinned) { s.a.x += dx * diff * (wa / total); s.a.y += dy * diff * (wa / total); }
-        if (!s.b.pinned) { s.b.x -= dx * diff * (wb / total); s.b.y -= dy * diff * (wb / total); }
+        s.a.x += dx * diff * (wa / total); s.a.y += dy * diff * (wa / total);
+        s.b.x -= dx * diff * (wb / total); s.b.y -= dy * diff * (wb / total);
       }
-      // Границы
       for (const p of POINTS) {
         if (p.y > FLOOR() - p.r) {
           const vy = p.y - p.py;
-          if (vy > 9) onImpact(p, vy, 'пол', true);
+          if (vy > 8) onImpact(p, vy, 'пол', true);
           p.y = FLOOR() - p.r;
-          p.px += (p.x - p.px) * 0.6;
+          p.px += (p.x - p.px) * 0.55;
         }
-        if (p.y < CEIL + p.r) { const vy = p.py - p.y; if (vy > 9) onImpact(p, vy, 'потолок', true); p.y = CEIL + p.r; }
-        if (p.x < WALL_L + p.r) { const vx = p.px - p.x; if (vx > 9) onImpact(p, vx, 'стену', false); p.x = WALL_L + p.r; }
-        if (p.x > WALL_R() - p.r) { const vx = p.x - p.px; if (vx > 9) onImpact(p, vx, 'стену', false); p.x = WALL_R() - p.r; }
+        if (p.y < CEIL + p.r) { const vy = p.py - p.y; if (vy > 8) onImpact(p, vy, 'потолок', true); p.y = CEIL + p.r; }
+        if (p.x < WALL_L + p.r) { const vx = p.px - p.x; if (vx > 8) onImpact(p, vx, 'стену', false); p.x = WALL_L + p.r; }
+        if (p.x > WALL_R() - p.r) { const vx = p.x - p.px; if (vx > 8) onImpact(p, vx, 'стену', false); p.x = WALL_R() - p.r; }
       }
     }
   }
 
-  // Удар о стену/пол
-  let impactCooldown = 0;
   function onImpact(p, speed, what, isFloor) {
-    if (!ai.alive) return;
-    if (impactCooldown > 0) return;
+    if (!ai.alive || impactCooldown > 0) return;
     const power = speed * 60;
-    if (power < 400) return;
-    impactCooldown = 300;
-    const dmg = clamp((power - 400) / 90, 2, 25);
-    damage(dmg, 'удар о ' + what);
-    addLog(`<b>Бам!</b> скорость ${power | 0} px/с`);
-    // отскок
+    if (power < 380) return;
+    impactCooldown = 280;
+    const dmg = clamp((power - 380) / 90, 2, 25);
+    addLog(`<b>Бам!</b> удар о ${what}, скорость ${power | 0} px/с`);
     if (isFloor) p.py = p.y + speed * 0.35;
     else p.px = p.x - speed * 0.4 * Math.sign(p.x - p.px || 1);
+    damage(dmg, 'удар о ' + what);
   }
 
   // ---------- Кулак ----------
@@ -439,7 +557,6 @@
     ai.punchAnim -= dt / 180;
     const p = ai.punchTarget;
     if (ai.punchAnim > 0.5) {
-      // рука летит к точке
       p.x += (mouse.x - p.x) * 0.4;
       p.y += (mouse.y - p.y) * 0.4;
       const sp = Math.hypot(mouse.vx, mouse.vy);
@@ -448,15 +565,12 @@
       const sp = Math.hypot(p.x - p.px, p.y - p.py) * 60;
       const bonus = p === head ? 1.6 : 1;
       const dmg = clamp(sp / 55 * bonus + fistSpeed / 25, 3, 30);
-      damage(dmg, 'удар кулаком');
-      addLog(`<b>Кулак:</b> -${dmg | 0} HP`);
-      // отбросить
-      const dx = p.x - mouse.x, dy = p.y - mouse.y;
-      const d = Math.hypot(dx, dy) || 1;
-      p.px = p.x - dx / d * 18;
-      p.py = p.y - dy / d * 18 - 6;
+      p.px = p.x + mouse.vx * 0.8;
+      p.py = p.y + mouse.vy * 0.8 - 6;
       ai.punchTarget = null;
       ai.punchAnim = 0;
+      addLog(`<b>Кулак:</b> -${dmg | 0} HP`);
+      damage(dmg, 'удар кулаком');
     }
   }
 
@@ -474,11 +588,9 @@
 
   function draw() {
     ctx.clearRect(0, 0, W, H);
-    // фон
     const grd = ctx.createLinearGradient(0, 0, 0, H);
     grd.addColorStop(0, '#1a1d2e'); grd.addColorStop(1, '#12141f');
     ctx.fillStyle = grd; ctx.fillRect(0, 0, W, H);
-    // пол и стены
     ctx.strokeStyle = '#2a2d3f'; ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(WALL_L, 0); ctx.lineTo(WALL_L, FLOOR());
@@ -488,11 +600,12 @@
     ctx.fillStyle = '#2a2d3f';
     ctx.fillRect(WALL_L, FLOOR(), WALL_R() - WALL_L, 3);
 
+    const hx = head.x, hy = head.y;
+
     // тень
-    const c = head;
     ctx.fillStyle = 'rgba(0,0,0,.3)';
     ctx.beginPath();
-    ctx.ellipse(c.x, FLOOR() + 4, 30, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse((hipC.x + hx) / 2, FLOOR() + 4, 30, 6, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // палки
@@ -500,67 +613,71 @@
     for (const s of STICKS) {
       if (s.a === head || s.b === head) continue;
       const hurt = (s.a.hurt + s.b.hurt) / 2;
-      ctx.strokeStyle = hurt > 0 ? `rgb(${200 + 55 * hurt | 0}, ${90 - 60 * hurt | 0}, ${90 - 60 * hurt | 0})` : '#e8e8f0';
+      ctx.strokeStyle = hurt > 0.05 ? `rgb(${200 + 55 * hurt | 0}, ${110 - 80 * hurt | 0}, ${110 - 80 * hurt | 0})` : '#e8e8f0';
       ctx.lineWidth = 4;
       ctx.beginPath(); ctx.moveTo(s.a.x, s.a.y); ctx.lineTo(s.b.x, s.b.y); ctx.stroke();
     }
 
     // голова
     const hurtH = head.hurt;
-    ctx.fillStyle = hurtH > 0 ? `rgb(255, ${140 - 100 * hurtH | 0}, ${140 - 100 * hurtH | 0})` : '#f0f0f5';
-    ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(c.x, c.y, 14, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#f0f0f5';
-    ctx.beginPath(); ctx.moveTo(c.x, c.y + 12); ctx.lineTo(c.x, c.y + 24); ctx.stroke();
+    ctx.fillStyle = hurtH > 0.05 ? `rgb(255, ${150 - 110 * hurtH | 0}, ${150 - 110 * hurtH | 0})` : '#f0f0f5';
+    ctx.beginPath(); ctx.arc(hx, hy, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#f0f0f5'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(hx, hy + 12); ctx.lineTo(neck.x, neck.y); ctx.stroke();
 
-    // лицо
+    // взгляд на курсор
+    const ang = Math.atan2(mouse.y - hy, mouse.x - hx);
+    const lookX = Math.cos(ang) * 3.2, lookY = Math.sin(ang) * 2.4;
+
     if (ai.alive) {
-      const blink = ai.blink < 0;
       ctx.fillStyle = '#222';
       const ex = 5, ey = -3;
       if (ai.mood === 'angry') {
         ctx.strokeStyle = '#222'; ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(c.x - 8, c.y - 8); ctx.lineTo(c.x - 2, c.y - 5);
-        ctx.moveTo(c.x + 8, c.y - 8); ctx.lineTo(c.x + 2, c.y - 5);
+        ctx.moveTo(hx - 8, hy - 8); ctx.lineTo(hx - 2, hy - 5);
+        ctx.moveTo(hx + 8, hy - 8); ctx.lineTo(hx + 2, hy - 5);
         ctx.stroke();
       }
-      if (blink) {
+      if (ai.blink < 0) {
         ctx.strokeStyle = '#222'; ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(c.x - ex - 2, c.y + ey); ctx.lineTo(c.x - ex + 2, c.y + ey);
-        ctx.moveTo(c.x + ex - 2, c.y + ey); ctx.lineTo(c.x + ex + 2, c.y + ey);
+        ctx.moveTo(hx - ex - 2, hy + ey); ctx.lineTo(hx - ex + 2, hy + ey);
+        ctx.moveTo(hx + ex - 2, hy + ey); ctx.lineTo(hx + ex + 2, hy + ey);
         ctx.stroke();
       } else {
+        const pr = ai.mood === 'scared' ? 3.6 : 2.4;
         ctx.beginPath();
-        ctx.arc(c.x - ex, c.y + ey, ai.mood === 'scared' ? 3.4 : 2.4, 0, Math.PI * 2);
-        ctx.arc(c.x + ex, c.y + ey, ai.mood === 'scared' ? 3.4 : 2.4, 0, Math.PI * 2);
+        ctx.arc(hx - ex + lookX, hy + ey + lookY, pr, 0, Math.PI * 2);
+        ctx.arc(hx + ex + lookX, hy + ey + lookY, pr, 0, Math.PI * 2);
         ctx.fill();
       }
-      // рот
       ctx.strokeStyle = '#222'; ctx.lineWidth = 2;
       ctx.beginPath();
-      if (ai.mood === 'scared') ctx.arc(c.x, c.y + 6, 3, 0, Math.PI * 2);
-      else if (ai.mood === 'angry') { ctx.moveTo(c.x - 5, c.y + 8); ctx.lineTo(c.x + 5, c.y + 6); }
-      else if (ai.mood === 'happy') ctx.arc(c.x, c.y + 4, 5, 0.15 * Math.PI, 0.85 * Math.PI);
-      else { ctx.moveTo(c.x - 4, c.y + 7); ctx.lineTo(c.x + 4, c.y + 7); }
+      if (ai.mood === 'scared') ctx.arc(hx, hy + 6, 3, 0, Math.PI * 2);
+      else if (ai.mood === 'angry') { ctx.moveTo(hx - 5, hy + 8); ctx.lineTo(hx + 5, hy + 6); }
+      else if (ai.mood === 'happy') ctx.arc(hx, hy + 4, 5, 0.15 * Math.PI, 0.85 * Math.PI);
+      else { ctx.moveTo(hx - 4, hy + 7); ctx.lineTo(hx + 4, hy + 7); }
       ctx.stroke();
     } else {
-      // X_X
       ctx.strokeStyle = '#222'; ctx.lineWidth = 2;
       [-5, 5].forEach(ox => {
         ctx.beginPath();
-        ctx.moveTo(c.x + ox - 3, c.y - 6); ctx.lineTo(c.x + ox + 3, c.y);
-        ctx.moveTo(c.x + ox + 3, c.y - 6); ctx.lineTo(c.x + ox - 3, c.y);
+        ctx.moveTo(hx + ox - 3, hy - 6); ctx.lineTo(hx + ox + 3, hy);
+        ctx.moveTo(hx + ox + 3, hy - 6); ctx.lineTo(hx + ox - 3, hy);
         ctx.stroke();
       });
     }
+
+    // индикатор цепляния
+    if (ai.clingHand) {
+      ctx.strokeStyle = '#5b7cff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(ai.clingHand.x, ai.clingHand.y, 9, 0, Math.PI * 2); ctx.stroke();
+    }
   }
 
-  // ---------- Кулак-анимация (визуальный след) ----------
   function drawFist() {
     if (ai.punchAnim > 0 && ai.punchTarget) {
-      const p = ai.punchTarget;
       ctx.strokeStyle = '#5b7cff'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(mouse.x, mouse.y, 26 + (1 - ai.punchAnim) * 14, 0, Math.PI * 2); ctx.stroke();
     }
@@ -572,19 +689,21 @@
     const dt = Math.min(32, now - last); last = now;
     impactCooldown = Math.max(0, impactCooldown - dt);
     updateAI(dt);
+    walking(dt);
     physics(dt);
     updateFist(dt);
     draw();
     drawFist();
-    if (ai.sayTimer > 0 && bubble.style.display === 'block') {
+    if (bubble.style.display === 'block') {
       const bx = clamp(head.x - bubble.offsetWidth / 2, WALL_L, WALL_R() - bubble.offsetWidth);
       bubble.style.left = bx + 'px';
       bubble.style.top = Math.max(10, head.y - 60) + 'px';
     }
     requestAnimationFrame(loop);
   }
+  stateText.textContent = STATE_NAMES.stand;
   updateHealthUI();
-  setTimeout(() => say('Привет! Возьми меня ладонью :)', 3500), 800);
+  setTimeout(() => say('Привет! Води курсором — я буду смотреть и ходить :)', 3500), 800);
   requestAnimationFrame(loop);
 })();
 </script>
